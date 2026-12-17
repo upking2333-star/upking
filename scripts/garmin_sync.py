@@ -1,32 +1,30 @@
 import os
+import json
+import base64
 from datetime import timedelta
-from garminconnect import Garmin, GarminConnectAuthenticationError
+import garth
 import pandas as pd
 
 IS_CN = os.getenv("GARMIN_IS_CN", "true").lower() == "true"
-GARMIN_EMAIL = os.getenv("GARMIN_EMAIL")
-GARMIN_PASSWORD = os.getenv("GARMIN_PASSWORD")
+GARMIN_TOKENS = os.getenv("GARMIN_TOKENS")
 
 DATA_DIR = "data"
+TOKEN_DIR = "/tmp/garmin_tokens"
 OUTPUT_CSV = os.path.join(DATA_DIR, "garmin_running_activities.csv")
 
-def init_garmin_client():
-    if not GARMIN_EMAIL or not GARMIN_PASSWORD:
-        raise ValueError("缺少环境变量: GARMIN_EMAIL 或 GARMIN_PASSWORD")
-    
-    print(f">>> 正在连接 Garmin Connect (国区: {IS_CN})...")
-    # 新版 garminconnect 要求在初始化时传入邮箱和密码，login() 留空
-    garmin = Garmin(GARMIN_EMAIL, GARMIN_PASSWORD, is_cn=IS_CN)
-    try:
-        garmin.login()
-        print(">>> 登录成功！")
-        return garmin
-    except GarminConnectAuthenticationError as e:
-        print(f">>> 认证失败，请检查账号密码: {e}")
-        return None
-    except Exception as e:
-        print(f">>> 登录出现异常: {e}")
-        return None
+def init_garth():
+    if not GARMIN_TOKENS:
+        raise ValueError("缺少环境变量: GARMIN_TOKENS")
+
+    garth.configure(domain="garmin.cn" if IS_CN else "garmin.com")
+    os.makedirs(TOKEN_DIR, exist_ok=True)
+    files = json.loads(base64.b64decode(GARMIN_TOKENS).decode())
+    for filename, content in files.items():
+        with open(os.path.join(TOKEN_DIR, filename), "w", encoding="utf-8") as f:
+            f.write(content)
+
+    garth.resume(TOKEN_DIR)
+    print(f">>> Token 加载成功！(目标区服: {'garmin.cn' if IS_CN else 'garmin.com'})")
 
 def format_pace(speed_mps):
     if not speed_mps or speed_mps <= 0:
@@ -34,11 +32,14 @@ def format_pace(speed_mps):
     sec_per_km = 1000.0 / speed_mps
     return f"{int(sec_per_km // 60)}'{int(sec_per_km % 60):02d}\""
 
-def sync_activities(garmin, fetch_limit=30):
+def sync_activities(fetch_limit=30):
     os.makedirs(DATA_DIR, exist_ok=True)
     print(f">>> 正在拉取最近 {fetch_limit} 条活动...")
-    activities = garmin.get_activities(0, fetch_limit)
-    
+    activities = garth.connectapi(
+        "/activitylist-service/activities/search/activities",
+        params={"start": 0, "limit": fetch_limit}
+    )
+
     new_records = []
     for act in activities:
         activity_type = act.get("activityType", {}).get("typeKey", "")
@@ -81,6 +82,5 @@ def sync_activities(garmin, fetch_limit=30):
     print(f">>> 数据合并完成，当前总计有效跑步记录: {len(combined_df)} 条。")
 
 if __name__ == "__main__":
-    client = init_garmin_client()
-    if client:
-        sync_activities(client, fetch_limit=20)
+    init_garth()
+    sync_activities(fetch_limit=20)
