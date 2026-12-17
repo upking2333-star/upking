@@ -28,9 +28,8 @@ jobs:
 
       - name: Run Garmin Sync
         env:
-          GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
-          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
           GARMIN_IS_CN: ${{ secrets.GARMIN_IS_CN }}
+          GARMIN_TOKENS: ${{ secrets.GARMIN_TOKENS }}
         run: |
           python scripts/garmin_sync.py
 
@@ -40,6 +39,10 @@ jobs:
 
       - name: Commit and Push Changes
         run: |
+          if [ ! -d "data" ]; then
+            echo "未生成 data 目录，跳过提交。"
+            exit 0
+          fi
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action Bot"
           git add data/
