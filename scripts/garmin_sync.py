@@ -13,11 +13,12 @@ OUTPUT_CSV = os.path.join(DATA_DIR, "garmin_running_activities.csv")
 def init_garmin_client():
     if not GARMIN_EMAIL or not GARMIN_PASSWORD:
         raise ValueError("缺少环境变量: GARMIN_EMAIL 或 GARMIN_PASSWORD")
-
+    
     print(f">>> 正在连接 Garmin Connect (国区: {IS_CN})...")
-    garmin = Garmin(is_cn=IS_CN)
+    # 新版 garminconnect 要求在初始化时传入邮箱和密码，login() 留空
+    garmin = Garmin(GARMIN_EMAIL, GARMIN_PASSWORD, is_cn=IS_CN)
     try:
-        garmin.login(GARMIN_EMAIL, GARMIN_PASSWORD)
+        garmin.login()
         print(">>> 登录成功！")
         return garmin
     except GarminConnectAuthenticationError as e:
@@ -37,7 +38,7 @@ def sync_activities(garmin, fetch_limit=30):
     os.makedirs(DATA_DIR, exist_ok=True)
     print(f">>> 正在拉取最近 {fetch_limit} 条活动...")
     activities = garmin.get_activities(0, fetch_limit)
-
+    
     new_records = []
     for act in activities:
         activity_type = act.get("activityType", {}).get("typeKey", "")
